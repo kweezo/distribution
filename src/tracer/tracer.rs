@@ -1,46 +1,53 @@
 use std::usize;
 
-use nix::{libc::{PTRACE_SYSCALL, ptrace}, sys::wait::{self, waitpid}, unistd::Pid};
-use syscalls::{SyscallArgs, Sysno, syscall};
+use nix::{
+    libc::{PTRACE_ATTACH, PTRACE_GETREGS, PTRACE_SETOPTIONS, PTRACE_SYSCALL },
+    unistd::Pid,
+};
+use crate::tracer::{sig_handler::{SigHandler, Error}, user_regs::Regs};
 
-use super::user_regs;
 
-enum Error {
-    SYSCALL
+pub struct Tracer {
+    handler: SigHandler
 }
-
-struct Tracer {
-    pid: Pid,
-}
-
-const PTRACE_SYSCALL_NUM: Sysno = Sysno::new(PTRACE_SYSCALL as usize).unwrap();
 
 impl Tracer {
     pub fn new(pid: i32) -> Self {
         let pid_wrapper = Pid::from_raw(pid);
-        
-        Tracer { pid: pid_wrapper }
+
+        Tracer { handler: SigHandler::new(pid) }
     }
 
-    async fn start() {
+    pub async fn start(&self) -> Result<(), Error> {
+        self.attach_to_process()?;
+        self.intercept_syscall()?;
 
+        Ok(())
     }
 
-    fn ptrace(&self, op: usize, addr: usize, data: usize) -> Result<(), Error> {
-        let args = SyscallArgs::new(
-            op, self.pid.as_raw() as usize, addr, data, 0, 0
-        );
+    fn attach_to_process(&self) -> Result<(), Error> {
+        self.handler.ptrace(PTRACE_ATTACH, 0, 0)?;
+        self.handler.waitpid()?;
+        //self.ptrace(PTRACE_SETOPTIONS, 0, PTRACE_O)
 
-        unsafe {
-            let res = syscall(PTRACE_SYSCALL_NUM, &args);
+        Ok(())
+    }
 
-            if let Err(e) = res {
-                eprintln!("ptrace op {}, address {} and data {} failed\nERR: {}",
-                 op, addr, data, e.description().unwrap());
-                return Err(Error::SYSCALL);
-            }
+    fn intercept_syscall(&self) -> Result<(), Error> {
+        self.handler.ptrace(PTRACE_SYSCALL, 0, 0)?;
+        loop {
+            self.handler.waitpid()?;
+
+            let regs = Regs::default();
+            self.handler.ptrace(PTRACE_GETREGS, 0, std::ptr::from_ref(&regs).addr())?;
+
+            self.handler.handle_sig(regs);
+
+            self.handler.ptrace(PTRACE_SYSCALL, 0, 0)?;
         }
 
-        return Ok(());
+        Ok(())
     }
+
+  
 }
