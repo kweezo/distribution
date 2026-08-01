@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include <signal.h>
 #include <unistd.h>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
@@ -15,8 +16,34 @@ Process::Process():
 }
 
 Process::Process(std::string_view programPath, std::span<std::string_view> programArgs):
- m_pid(0), m_wstatus(0) {
+ m_pid(0), m_wstatus(std::nullopt) {
     spawnProc(programPath, programArgs);
+}
+
+Process::Process(Process&& other) noexcept {
+    m_pid = other.m_pid;
+    m_wstatus = other.m_wstatus;
+
+    other.m_pid = 0;
+    other.m_wstatus = 0;
+}
+
+void Process::operator=(Process&& other) noexcept { 
+    // I'd rather kill myself than violate DRY, so I just invoke the move constructor
+    // instead of repeating the code haha, semantically probably the cleanest way too
+    // although its ugly
+    new(this) Process(std::forward<Process&&>(other));
+}
+
+Process::~Process() {
+    if (!m_pid){
+        return;
+    }
+
+    // The process should've ended gracefully earlier
+    // if it hasn't, tough luck
+    // we discard the value cause what are we gonna do, throw an exception?
+    std::ignore = kill(m_pid, SIGKILL);
 }
 
 void Process::spawnProc(std::string_view programPath, std::span<std::string_view> programArgs) {
@@ -55,7 +82,6 @@ void Process::spawnProc(std::string_view programPath, std::span<std::string_view
     // execve requires the array to be "terminated" by a null pointer
     programArgsRawPtr.emplace_back(nullptr);
 
-
     // This is now being executed by the child process
     // The current process will be replaced by the target program
     // We don't care about the return value because it only exits with -1 on failure
@@ -66,8 +92,7 @@ void Process::spawnProc(std::string_view programPath, std::span<std::string_view
 
     // We couldn't launch the target process, exit with the appropriate error
     // So the parent process can do the cleanup
-
-    //This will only ever get executed if there is an error
+    // This will only ever get executed if there is an error
     exit(errno);
 }
 

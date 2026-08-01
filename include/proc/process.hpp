@@ -13,6 +13,13 @@ class Process {
          * @param trace : whether the process should use ptrace
          */
         Process(std::string_view programPath, std::span<std::string_view> programArgs);
+
+        Process(Process&) = delete;
+        Process(Process&&) noexcept;
+
+        void operator=(Process&&) noexcept;
+
+        ~Process();
         
         //Uses wstatus to determine if process still runing
         bool isRunning();

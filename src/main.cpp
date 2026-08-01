@@ -19,8 +19,7 @@ int main(int argc, const char** argv) {
     try {
         process = {
                 std::string_view(argv[1]),
-                std::span<std::string_view>(runArgs),
-                true};
+                std::span<std::string_view>(runArgs)};
     } catch (std::system_error& e) {
         std::println(stderr, "{}", e.what());
         return -1;
