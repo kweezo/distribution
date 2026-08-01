@@ -101,8 +101,10 @@ void Process::updateState() {
         throw std::runtime_error("Tried to get process status from uninitalised object");
     }
 
+    int wstatus = 0;
+
     //wstatus contains the process status, WNOHANG ensures we return immediately
-    const int ret = waitpid(m_pid, &m_wstatus, WNOHANG);
+    const int ret = waitpid(m_pid, &wstatus, WNOHANG);
     if (ret == -1) [[unlikely]] {
         throw std::system_error(
             std::error_code(
@@ -111,15 +113,24 @@ void Process::updateState() {
             "Failed to get process status"
         );
     }
+
+    // waitpid returns the target pid only when it does something,
+    // so that's the only time we update
+    if(ret) {
+        m_wstatus = wstatus;
+    }
 }
 
-bool Process::isRunning() {
+std::optional<bool> Process::isRunning() {
     if (!m_pid) [[unlikely]] {
         throw std::runtime_error("Tried to get process status from uninitalised object");
     }
 
     updateState();
 
-    // Checks whether the process exited normally or was killed by a signal
-    return !(WIFEXITED(m_wstatus) || WIFSIGNALED(m_wstatus));
+    if (m_wstatus.has_value()) {
+        return !(WIFEXITED(m_wstatus.value()) || WIFSIGNALED(m_wstatus.value()));
+    } else {
+        return std::nullopt;
+    }
 }

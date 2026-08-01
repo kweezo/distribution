@@ -1,4 +1,5 @@
 
+#include <optional>
 #include <string>
 #include <span>
 #include <system_error>
@@ -21,14 +22,21 @@ class Process {
 
         ~Process();
         
-        //Uses wstatus to determine if process still runing
-        bool isRunning();
+        // Uses wstatus to determine if process still running
+        // Returns nullopt if there hasn't been an update yet
+        std::optional<bool> isRunning();
     private:
-        //Updates wstatus - process state
+        // Updates wstatus - process state
+        // Returns whether an update was made
         void updateState();
 
         void spawnProc(std::string_view programPath, std::span<std::string_view> programArgs);
 
         pid_t m_pid;
-        int m_wstatus;
+
+        // We need this whole thing because WNOHANG returns immediately
+        // without setting wstatus, but zeroed out wstatus means the process
+        // exited, so we need a way to tell whether wstatus has been updated at all
+        // so we only set it to something once waitpid actually does something
+        std::optional<int> m_wstatus;
 };

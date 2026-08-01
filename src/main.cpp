@@ -25,7 +25,13 @@ int main(int argc, const char** argv) {
         return -1;
     }
 
-    while(process.isRunning());
+    // Only returns none when subprocess status is unknown
+    // so we assume its running or we should've encountered
+    // an error sooner
+    std::optional<bool> status = std::nullopt;
+    while(!status.has_value() || status.value()) {
+        status = process.isRunning();
+    }
 
     return 0;
 }
