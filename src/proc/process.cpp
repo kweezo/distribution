@@ -134,3 +134,7 @@ std::optional<bool> Process::isRunning() {
         return std::nullopt;
     }
 }
+
+pid_t Process::getPid() const noexcept{
+    return m_pid;
+}

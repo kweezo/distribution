@@ -25,6 +25,8 @@ class Process {
         // Uses wstatus to determine if process still running
         // Returns nullopt if there hasn't been an update yet
         std::optional<bool> isRunning();
+
+        pid_t getPid() const noexcept;
     private:
         // Updates wstatus - process state
         // Returns whether an update was made
