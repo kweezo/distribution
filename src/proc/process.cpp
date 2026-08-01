@@ -1,16 +1,21 @@
 #include "proc/process.hpp"
 
 #include <cerrno>
-#include <vector>
 #include <print>
+#include <stdexcept>
+#include <vector>
+
 #include <unistd.h>
+#include <sys/ptrace.h>
+#include <sys/wait.h>
 
 Process::Process():
- m_pid(0) {
+ m_pid(0), m_wstatus(0) {
 
 }
 
-Process::Process(std::string_view programPath, std::span<std::string_view> programArgs) {
+Process::Process(std::string_view programPath, std::span<std::string_view> programArgs):
+ m_pid(0), m_wstatus(0) {
     spawnProc(programPath, programArgs);
 }
 
@@ -53,7 +58,6 @@ void Process::spawnProc(std::string_view programPath, std::span<std::string_view
 
     // This is now being executed by the child process
     // The current process will be replaced by the target program
-
     // We don't care about the return value because it only exits with -1 on failure
     std::ignore =   execve(
                     programPath.data(),
@@ -65,4 +69,32 @@ void Process::spawnProc(std::string_view programPath, std::span<std::string_view
 
     //This will only ever get executed if there is an error
     exit(errno);
+}
+
+void Process::updateState() {
+    if (!m_pid) [[unlikely]] {
+        throw std::runtime_error("Tried to get process status from uninitalised object");
+    }
+
+    //wstatus contains the process status, WNOHANG ensures we return immediately
+    const int ret = waitpid(m_pid, &m_wstatus, WNOHANG);
+    if (ret == -1) [[unlikely]] {
+        throw std::system_error(
+            std::error_code(
+                errno,
+                std::system_category()),
+            "Failed to get process status"
+        );
+    }
+}
+
+bool Process::isRunning() {
+    if (!m_pid) [[unlikely]] {
+        throw std::runtime_error("Tried to get process status from uninitalised object");
+    }
+
+    updateState();
+
+    // Checks whether the process exited normally or was killed by a signal
+    return !(WIFEXITED(m_wstatus) || WIFSIGNALED(m_wstatus));
 }

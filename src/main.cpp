@@ -17,15 +17,16 @@ int main(int argc, const char** argv) {
     Process process = Process();
 
     try {
-        Process process = {
+        process = {
                 std::string_view(argv[1]),
-                std::span<std::string_view>(runArgs)};
+                std::span<std::string_view>(runArgs),
+                true};
     } catch (std::system_error& e) {
         std::println(stderr, "{}", e.what());
         return -1;
     }
 
-    while(1);
+    while(process.isRunning());
 
     return 0;
 }
